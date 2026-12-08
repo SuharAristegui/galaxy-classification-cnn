@@ -1,0 +1,19 @@
+# Dataset (download from Kaggle)
+images_training_rev1/
+images_test_rev1/
+galaxy_data/
+*.zip
+*.csv
+
+# Trained weights
+*.pth
+*.pt
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
