@@ -8,7 +8,7 @@ We compare two models: a VGG-style CNN trained from scratch and a ResNet-18 fine
 
 Each galaxy image comes with **37 values** instead of a single label. They are the share of Galaxy Zoo volunteers who gave each answer to a decision tree of **11 questions** (smooth or with features? edge-on disk? bar? spiral arms? how many?…). A galaxy can be, for example, 60% "smooth" and 40% "features/disk".
 
-This makes it a **multi-output regression** problem: the network predicts the 37 probabilities, and we train it with RMSE.
+This makes it a **multi-output regression** problem: the network predicts the 37 probabilities and is trained with an MSE loss.
 
 ## Approach
 
@@ -26,7 +26,7 @@ $$\hat{p}_i = \frac{\max(z_i, 0)}{\sum_{j \in q} \max(z_j, 0) + \epsilon}$$
 This makes the answers to each question add up to 1, as they do in the labels, and lets the network predict exact zeros.
 
 ### Metrics
-- **MSE / RMSE** between the predicted and true probabilities. RMSE is the loss being optimized and was the Kaggle metric.
+- **MSE / RMSE** between the predicted and true probabilities. MSE is the training loss; RMSE is on the same 0–1 scale as the probabilities and was the Kaggle metric.
 - **Per-question accuracy**: how often the most likely predicted answer matches the volunteers' most voted answer, averaged over the 11 questions. It is easier to interpret than RMSE.
 
 ### Models
@@ -34,20 +34,27 @@ This makes the answers to each question add up to 1, as they do in the labels, a
 **1. VGG-style CNN (from scratch)**
 - 3 blocks of 2 conv layers each (3×3, `same` padding), with ReLU and 2×2 max pooling after each block. The blocks have 128, 64 and 128 filters.
 - Fully connected layers 32768 → 128 → 37.
-- Adam, lr = 1e-3, batch size 128, 10 epochs.
+- Adam, lr = 1e-3, batch size 128, trained for 10 and 20 epochs.
 
 **2. ResNet-18 (fine-tuning)**
 - Pretrained on ImageNet (`torchvision`), with the last layer replaced by a 37-output linear layer.
-- Adam, lr = 1e-4, batch size 128, 10 epochs.
+- Adam, lr = 1e-4 (low, so the pretrained weights don't change too abruptly), batch size 128, full fine-tuning of all layers, trained for 10 and 20 epochs.
 
 ## Results (test set)
 
-| Model | Accuracy (per question) | MSE | RMSE |
-|-------|------------------------|-----|------|
-| VGG-style CNN | 67.81% | 0.0514 | 0.2268 |
-| ResNet-18 (fine-tuned) | 67.34% | 0.0495 | **0.2225** |
+Per-question accuracy on the 12,316 test images:
 
-ResNet-18 gets a slightly lower RMSE, but it starts to overfit: it reaches about 78% accuracy on train against about 68% on test, and its best validation accuracy (70.2%) came at epoch 5. Each model took about 30–40 minutes to train on a Colab GPU.
+| Model | 10 epochs | 20 epochs |
+|-------|-----------|-----------|
+| VGG-style CNN (from scratch) | 67.81% | 68.48% |
+| ResNet-18 (fine-tuned) | 67.34% | **70.84%** |
+
+At 10 epochs, the test RMSE was 0.2268 for the VGG-style CNN and 0.2225 for ResNet-18.
+
+### What the training curves show
+- **ResNet-18 gets the best result (70.84%), but it overfits.** Its training loss keeps falling and training accuracy keeps rising, while validation loss and accuracy jump up and down from one epoch to the next with no clear improvement. It would likely benefit from stronger regularization, data augmentation or partial fine-tuning.
+- **The VGG-style CNN learns more steadily.** Its training and validation curves stay close until around epoch 8, when they start to separate slightly. Going from 10 to 20 epochs only adds 0.7 points, so it seems close to the limit of its capacity, and fewer epochs would probably be enough.
+- **Downsizing the images may cost accuracy.** Reducing them from 424×424 to 128×128 made training feasible on Colab, but probably limits how much fine detail, such as spiral arms, the models can see.
 
 ## How to run
 
@@ -62,6 +69,8 @@ The dataset is downloaded automatically from Kaggle inside the notebook.
 
 The notebook also mounts Google Drive, only to save the trained model (`galaxy_model.pth`).
 
+The saved outputs in the notebook come from the 10-epoch run. To reproduce the 20-epoch results, set `epochs = 20` in the two training cells (VGG-style CNN and ResNet-18).
+
 To run it locally instead, install the dependencies with `pip install -r requirements.txt kaggle`, put `kaggle.json` in `~/.kaggle/`, and remove the Google Drive and `files.upload()` parts.
 
 ## Repository contents
@@ -69,9 +78,13 @@ To run it locally instead, install the dependencies with `pip install -r require
 ```
 .
 ├── ProyectoGalaxias.ipynb   # Full notebook: data, models, training and evaluation
+├── docs/
+│   └── report_es.pdf        # Project report (Spanish)
 ├── requirements.txt
 └── README.md
 ```
+
+📄 **Full project report (Spanish):** [docs/report_es.pdf](docs/report_es.pdf), with the training curves for both models.
 
 The dataset and the trained weights are not included. The data comes from the Kaggle competition and is downloaded by the notebook itself.
 
